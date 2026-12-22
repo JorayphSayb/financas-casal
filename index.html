@@ -50,7 +50,7 @@ header{display:flex;justify-content:space-between;align-items:center}[hidden]{di
 <main>
 <header><h1>Finanças do casal</h1></header>
 <p class="note" id="st" role="status"></p>
-<div class="row"><button id="prev" aria-label="Mês anterior">‹</button><b id="mes"></b><button id="next" aria-label="Próximo mês">›</button></div>
+<div class="row" id="periodo"><button id="prev" aria-label="Mês anterior">‹</button><b id="mes"></b><button id="next" aria-label="Próximo mês">›</button></div>
 <div id="view"></div>
 </main>
 <nav id="nav"></nav>
@@ -72,6 +72,7 @@ const URL_='https://uzyagslkvphwbptjwxaj.supabase.co',KEY='sb_publishable_m5yw2f
 const ler=k=>{try{return JSON.parse(localStorage.getItem('casal_'+k))}catch(e){return null}};
 const gravar=(k,v)=>{try{localStorage.setItem('casal_'+k,JSON.stringify(v))}catch(e){alert('Não consegui gravar no aparelho.')}};
 let sessao=ler('sessao'),base=ler('base'),dados=ler('dados')||[],renovando,sincronizando=false,aviso='';
+let edit=null;
 const salvar=()=>gravar('dados',dados),vivos=()=>dados.filter(x=>!x.ex);
 async function auth(caminho,corpo){const r=await fetch(URL_+'/auth/v1/'+caminho,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(corpo)});
  const j=await r.json();if(!r.ok){const e=Error(j.msg||j.error_description||'Falha no login');e.status=r.status;throw e}return j}
@@ -100,6 +101,13 @@ function montar(){CARDS={};base.cards.forEach(c=>CARDS[c.nome]=[c.dia_fechamento
  const n=t=>base.cats.filter(c=>c.tipo===t&&c.ativo).map(c=>c.nome);CAT={entrada:n('entrada'),saida:n('saida'),guardado:n('objetivo')}}
 function status(){const p=dados.filter(x=>x.p).length;
  $('#st').textContent=!sessao?'':aviso||(!navigator.onLine?'Sem internet. ':'')+(p?p+' lançamento(s) esperando envio.':'Tudo enviado.')}
+// Cópia número i de uma conta que se repete. O id é sempre o mesmo para o mesmo mês: não duplica.
+function mensal(m,i){const k=i-parseInt(m.parc),d=new Date(m.data+'T00:00');
+ return{...m,id:m.grupo.slice(0,32)+i.toString(16).padStart(4,'0'),mes:m.mes+k,data:iso(dia(d.getFullYear(),d.getMonth()+k,d.getDate())),parc:i+'/999'}}
+async function estender(){const l=await api('/rest/v1/lancamentos?select=*&total_parcelas=eq.999&order=parcela.desc'),vistos=new Set(),novos=[];
+ for(const r of l){if(vistos.has(r.grupo_parcela))continue;vistos.add(r.grupo_parcela);if(r.excluido_em)continue;
+  const m=doBanco(r);for(let i=r.parcela+1;m.mes+i-r.parcela<=ym(new Date())+11;i++)novos.push(paraBanco(mensal(m,i)))}
+ if(novos.length)await api('/rest/v1/lancamentos?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=ignore-duplicates,return=minimal'},body:JSON.stringify(novos)})}
 async function sync(){if(!sessao||sincronizando||!navigator.onLine)return status();sincronizando=true;aviso='';
  try{const eu=await api('/rest/v1/membros?select=familia_id,nome&user_id=eq.'+sessao.uid);
   if(!eu.length)throw Error('Este login não está ligado à família.');
@@ -108,13 +116,14 @@ async function sync(){if(!sessao||sincronizando||!navigator.onLine)return status
   const envio=dados.filter(x=>x.p);
   if(envio.length){await api('/rest/v1/lancamentos',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(envio.map(paraBanco))});
    dados=dados.map(x=>envio.includes(x)?{...x,p:0}:x);salvar()}
+  await estender();base.pagas=await api('/rest/v1/faturas_pagas?select=cartao_id,competencia,pago_em');gravar('base',base);
   let todos=[],parte;do{parte=await api('/rest/v1/lancamentos?select=*&excluido_em=is.null&order=criado_em,id&limit=1000&offset='+todos.length);todos.push(...parte)}while(parte.length===1000);
   const pend=dados.filter(x=>x.p),ids=new Set(pend.map(x=>x.id));
   dados=todos.filter(r=>!ids.has(r.id)).map(doBanco).concat(pend);salvar()}
  catch(e){aviso='Não sincronizou: '+e.message}
  sincronizando=false;status();if(!sessao||tela!=='novo'&&document.activeElement.tagName!=='INPUT')desenhar()}
 const soma=l=>l.reduce((s,x)=>s+x.valor,0);
-const linha=x=>`<div class="row"><span>${esc(x.desc)}<small>${esc(x.cat)}${x.pag?', '+esc(x.pag):''}${x.parc?', parcela '+x.parc:''}</small></span><span><b class="${x.tipo==='entrada'?'g':x.tipo==='saida'?'r':'b'}">${x.tipo==='retirar'?'− ':''}${brl(x.valor)}</b> <button class="x" data-del="${x.id}">Apagar</button></span></div>`;
+const linha=x=>`<div class="row"><span>${esc(x.desc)}<small>${esc(x.cat)}${x.pag?', '+esc(x.pag):''}${x.parc?x.parc.endsWith('/999')?', repete todo mês':', parcela '+x.parc:''}</small></span><span><b class="${x.tipo==='entrada'?'g':x.tipo==='saida'?'r':'b'}">${x.tipo==='retirar'?'− ':''}${brl(x.valor)}</b> <button class="x" data-ed="${x.id}">Editar</button> <button class="x" data-del="${x.id}">Apagar</button>${x.parc.endsWith('/999')?` <button class="x" data-parar="${x.id}">Parar de repetir</button>`:''}</span></div>`;
 const caixa=(l,vazio)=>`<div class="box">${l.length?l.map(linha).join(''):'<p class="note">'+vazio+'</p>'}</div>`;
 const par=(n,v,c)=>`<div class="row"><span>${n}</span><b class="${c||''}">${v}</b></div>`;
 const telas={
@@ -135,9 +144,9 @@ novo(){const g=tipo==='guardar'||tipo==='retirar';
  <div class="box" style="margin-top:10px"><label>Descrição<input id="desc"></label><label>Valor total<input id="valor" class="din" inputmode="numeric" placeholder="R$ 0,00" autocomplete="off"></label><label>Data<input id="data" type="date" value="${iso(hoje)}"></label>
  ${g?`<label>Objetivo<select id="cat">${CAT.guardado.map(o=>`<option value="${esc(o)}">${esc(o)} (tem ${brl(saldo(o))})</option>`).join('')}</select></label>`:sel('cat','Categoria',CAT[tipo])}
  ${tipo==='saida'?sel('pag','Como foi pago',['Pix','Débito','Dinheiro',...Object.keys(CARDS)])+sel('fixo','Frequência',['Variável','Fixo'])+sel('ess','Importância',['Essencial','Não essencial'])+sel('oc','Ocasião',['Normal','Eventual','Emergencial'])+'<div id="parcelas" hidden><label>Parcelas<input id="n" type="number" min="1" max="48" value="1"></label><label>Começar na parcela (compra antiga)<input id="k" type="number" min="1" value="1"></label><p class="note">Compra antiga: informe o valor total e, na data, use a de hoje.</p></div>':''}
- <p class="r" id="erro" role="alert"></p><button class="main" id="ok">Salvar lançamento</button></div>`},
+ ${g?'':'<label id="rep"><span><input type="checkbox" id="fixa" style="display:inline;width:auto;min-height:0"> Repete todo mês</span></label>'}<p class="note" id="info"></p><p class="r" id="erro" role="alert"></p><button class="main" id="ok">Salvar lançamento</button></div>`},
 cartoes(){return `<h2>Faturas do mês</h2><p class="note">O mês é o do vencimento. No Nubank da mãe entra só a parte de vocês.</p>`+Object.entries(CARDS).map(([c,[f,v]])=>{const l=vivos().filter(x=>x.mes===mes&&x.pag===c);
- return `<div class="box"><div class="row"><span><strong>${c}</strong><small>${f===null?'Fecha 7 dias antes':'Fecha dia '+f}, vence dia ${v}</small></span><b>${brl(soma(l))}</b></div>${l.map(linha).join('')}</div>`}).join('')},
+ return `<div class="box"><div class="row"><span><strong>${c}</strong><small>${f===null?'Fecha 7 dias antes':'Fecha dia '+f}, vence dia ${v}</small></span><b>${brl(soma(l))}</b></div>${(()=>{const id=CARDS[c][2],q=(base.pagas||[]).find(p=>p.cartao_id===id&&p.competencia===primeiro(mes));return q?`<p class="g">Fatura paga em ${q.pago_em.split('-').reverse().join('/')} <button class="x" data-desfazer="${id}">Desfazer</button></p>`:l.length?`<button data-pagar="${id}">Marcar fatura como paga</button>`:''})()}${l.map(linha).join('')}</div>`}).join('')},
 guardado(){const l=vivos().filter(x=>['guardar','retirar','rendimento'].includes(x.tipo));
  const nomes=[...new Set([...CAT.guardado,...l.map(x=>x.cat).filter(o=>saldo(o))])];
  return `<div class="hero">Total guardado<div class="big">${brl(nomes.reduce((a,o)=>a+saldo(o),0))}</div></div><div class="potes">${nomes.map(o=>{const c=base.cats.find(c=>c.tipo==='objetivo'&&c.nome===o),v=saldo(o),m=c?.meta_centavos,p=m?Math.max(0,Math.min(100,v/m*100)):v>0?100:0;
@@ -146,12 +155,18 @@ guardado(){const l=vivos().filter(x=>['guardar','retirar','rendimento'].includes
  <h2>Movimentos</h2>${caixa(l,'Nada guardado ainda.')}`},
 perfil(){return `<h2>Perfil</h2><div class="box"><strong>${esc(base.nome||'')}</strong></div><div class="box"><label>Nova senha (8 ou mais caracteres)<input id="nova" type="password" autocomplete="new-password"></label><p id="msg" class="note" role="status"></p><button id="trocar">Trocar senha</button></div><button id="sair">Sair da conta</button>`}};
 const saldo=o=>vivos().filter(x=>x.cat===o&&['guardar','retirar','rendimento'].includes(x.tipo)).reduce((a,x)=>a+(x.tipo==='retirar'?-x.valor:x.valor),0);
-function desenhar(){status();
+function desenhar(){status();$('#periodo').hidden=tela==='perfil';
  if(!sessao||!base){$('#nav').innerHTML='';$('#mes').textContent='';$('#view').innerHTML=sessao?'<p class="box">Carregando. Na primeira vez é preciso ter internet.</p><button id="tentar">Tentar de novo</button>':`<div class="box"><label>E-mail<input id="email" type="email" autocomplete="username"></label><label>Senha<input id="senha" type="password" autocomplete="current-password"></label><p class="r" id="erro" role="alert"></p><button class="main" id="entrar">Entrar</button></div>`;return}
 const n=new Date(Math.floor(mes/12),mes%12,1);
  $('#mes').textContent=n.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
- $('#view').innerHTML=telas[tela]();
+ $('#view').innerHTML=telas[tela]();if(tela==='novo'&&edit)preencher();
  $('#nav').innerHTML=[['resumo','Resumo'],['novo','Lançar'],['cartoes','Cartões'],['guardado','Guardado'],['perfil','Perfil']].map(([k,t])=>`<button data-tela="${k}" ${k===tela?'aria-current="page"':''}>${t}</button>`).join('')}
+function preencher(){const x=edit,p=(id,v)=>{const e=$('#'+id);if(e&&v!==undefined)e.value=v};
+ $('#view h2').textContent='Editar lançamento';$('#view .seg').hidden=true;$('#ok').textContent='Salvar alterações';
+ p('desc',x.desc);p('valor',brl(x.valor));p('data',x.data);p('cat',x.cat);p('pag',x.pag);p('fixo',x.fixo);p('ess',x.ess);p('oc',x.oc);
+ if($('#parcelas'))$('#parcelas').hidden=true;if($('#rep'))$('#rep').hidden=true;
+ if(x.grupo){const f=x.parc.endsWith('/999');$('#data').disabled=true;if($('#pag'))$('#pag').disabled=true;$('#valor').disabled=!f;
+  $('#info').textContent=f?'A mudança vale para este mês e os seguintes.':'A mudança vale para todas as parcelas. Para mudar valor ou data, apague e lance de novo.'}}
 function lancar(){const v=id=>$('#'+id)?.value,erro=t=>$('#erro').textContent=t;
  const total=+v('valor').replace(/\D/g,''),n=v('pag') in CARDS?Number(v('n')||1):1,k=v('pag') in CARDS?Number(v('k')||1):1,data=v('data'),pag=v('pag');
  if(!v('desc').trim())return erro('Escreva uma descrição.');
@@ -159,18 +174,31 @@ function lancar(){const v=id=>$('#'+id)?.value,erro=t=>$('#erro').textContent=t;
  if(!data)return erro('Escolha a data.');
  const card=pag in CARDS;
  if(!v('cat'))return erro('Crie um objetivo na aba Guardado.');
- if(tipo==='retirar'&&total>saldo(v('cat')))return erro('Esse objetivo tem só '+brl(saldo(v('cat')))+'.');
+ if(tipo==='retirar'&&total>saldo(v('cat'))+(edit&&edit.cat===v('cat')?edit.valor:0))return erro('Esse objetivo tem só '+brl(saldo(v('cat')))+'.');
  if(!(Number.isInteger(n)&&Number.isInteger(k)&&n>=1&&n<=48&&k>=1&&k<=n))return erro('Confira as parcelas: a inicial não pode passar do total.');
  if(n>1&&!card)return erro('Para parcelar, escolha um cartão.');
+ if(edit){const x=edit,com={desc:v('desc').trim(),cat:v('cat'),fixo:v('fixo'),ess:v('ess'),oc:v('oc'),p:1};
+  const f=x.parc.endsWith('/999');
+  dados=dados.map(y=>{if(x.grupo?y.grupo!==x.grupo||f&&parseInt(y.parc)<parseInt(x.parc):y.id!==x.id)return y;
+   if(x.grupo)return{...y,...com,valor:f?total:y.valor};
+   const mudou=data!==x.data||pag!==x.pag;return{...y,...com,valor:total,data,pag,mes:mudou?(card?fatura(pag,data):ym(new Date(data+'T00:00'))):y.mes}});
+  edit=null;tela=card?'cartoes':'resumo';salvar();sync();desenhar();return}
+ const fixa=$('#fixa')?.checked;
+ if(fixa&&n>1)return erro('Escolha parcelas ou repetição, não os dois.');
  const inicio=card?fatura(pag,data):ym(new Date(data+'T00:00')),cada=Math.floor(total/n);
- const grupo=n>1?crypto.randomUUID():null;
+ const grupo=n>1||fixa?crypto.randomUUID():null;
+ if(fixa){for(let i=1;i<=12;i++)dados.push(mensal({id:'',p:1,grupo,tipo,desc:v('desc').trim(),cat:v('cat'),data,pag,fixo:v('fixo'),ess:v('ess'),oc:v('oc'),mes:inicio,valor:total,parc:'1/999'},i))}else
  for(let i=k;i<=n;i++)dados.push({id:crypto.randomUUID(),p:1,grupo,tipo,desc:v('desc').trim(),cat:v('cat'),data,pag,fixo:v('fixo'),ess:v('ess'),oc:v('oc'),mes:inicio+i-k,valor:cada+(i===1?total-cada*n:0),parc:n>1?i+'/'+n:''});
  salvar();sync();mes=inicio;tela=card?'cartoes':'resumo';desenhar();scrollTo(0,0)}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='prev'||b.id==='next'){mes+=b.id==='next'?1:-1;desenhar()}
- else if(d.tela){tela=d.tela;desenhar();scrollTo(0,0);sync()}
+ else if(d.tela){edit=null;tela=d.tela;desenhar();scrollTo(0,0);sync()}
  else if(d.tipo){tipo=d.tipo;desenhar()}
  else if(b.id==='ok')lancar();
+ else if(d.ed){edit=dados.find(x=>x.id===d.ed);tipo=edit.tipo;tela='novo';desenhar();scrollTo(0,0)}
+ else if(d.pagar||d.desfazer){try{await api('/rest/v1/faturas_pagas'+(d.pagar?'':'?cartao_id=eq.'+d.desfazer+'&competencia=eq.'+primeiro(mes)),d.pagar?{method:'POST',body:JSON.stringify({familia_id:base.familia,cartao_id:d.pagar,competencia:primeiro(mes),pago_em:iso(new Date())})}:{method:'DELETE'});await sync()}catch(x){alert('Precisa de internet para marcar a fatura.')}}
+ else if(d.parar){if(!d.sure){d.sure=1;b.textContent='Confirmar: apaga este mês e os próximos';return}
+  const x=dados.find(y=>y.id===d.parar);dados=dados.map(y=>y.grupo===x.grupo&&parseInt(y.parc)>=parseInt(x.parc)?{...y,ex:new Date().toISOString(),p:1}:y);salvar();desenhar();sync()}
  else if(b.id==='tentar')sync();
  else if(b.id==='criar'||d.arq){const nome=$('#obj').value.trim(),meta=+$('#meta').value.replace(/\D/g,'')||null,velho=base.cats.find(c=>c.tipo==='objetivo'&&c.nome.toLowerCase()===nome.toLowerCase());
   if(!d.arq&&!nome)return $('#erro').textContent='Dê um nome ao objetivo.';
