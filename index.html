@@ -92,18 +92,18 @@ const inv=(o,v)=>Object.keys(o).find(k=>o[k]===v);
 function paraBanco(x){const card=x.pag in CARDS;const [n,t]=x.parc?x.parc.split('/').map(Number):[null,null];
  return{id:x.id,familia_id:base.familia,tipo:x.tipo,descricao:x.desc,valor_centavos:x.valor,data:x.data,competencia:primeiro(x.mes),categoria_id:catId(x.tipo,x.cat),
  forma:x.tipo!=='saida'?null:card?'cartao':inv(PAG,x.pag),cartao_id:card?CARDS[x.pag][2]:null,frequencia:FIX[x.fixo]||null,importancia:ESS[x.ess]||null,
- ocasiao:x.oc?x.oc.toLowerCase():null,grupo_parcela:x.grupo||null,parcela:n,total_parcelas:t,excluido_em:x.ex||null}}
+ ocasiao:x.oc?x.oc.toLowerCase():null,grupo_parcela:x.grupo||null,parcela:n,total_parcelas:t,excluido_em:x.ex||null,pago:!!x.pago}}
 function doBanco(r){const card=base.cards.find(c=>c.id===r.cartao_id);
  return{id:r.id,tipo:r.tipo,desc:r.descricao,valor:r.valor_centavos,data:r.data,mes:idx(r.competencia),cat:base.cats.find(c=>c.id===r.categoria_id)?.nome||'',
  pag:card?card.nome:PAG[r.forma],fixo:inv(FIX,r.frequencia),ess:inv(ESS,r.importancia),
- oc:r.ocasiao?r.ocasiao[0].toUpperCase()+r.ocasiao.slice(1):undefined,grupo:r.grupo_parcela,parc:r.parcela?r.parcela+'/'+r.total_parcelas:''}}
+ oc:r.ocasiao?r.ocasiao[0].toUpperCase()+r.ocasiao.slice(1):undefined,grupo:r.grupo_parcela,pago:r.pago,parc:r.parcela?r.parcela+'/'+r.total_parcelas:''}}
 function montar(){CARDS={};base.cards.forEach(c=>CARDS[c.nome]=[c.dia_fechamento,c.dia_vencimento,c.id,c.so_nossa_parte]);
  const n=t=>base.cats.filter(c=>c.tipo===t&&c.ativo).map(c=>c.nome);CAT={entrada:n('entrada'),saida:n('saida'),guardado:n('objetivo')}}
 function status(){const p=dados.filter(x=>x.p).length;
  $('#st').textContent=!sessao?'':aviso||(!navigator.onLine?'Sem internet. ':'')+(p?p+' lançamento(s) esperando envio.':'Tudo enviado.')}
 // Cópia número i de uma conta que se repete. O id é sempre o mesmo para o mesmo mês: não duplica.
 function mensal(m,i){const k=i-parseInt(m.parc),d=new Date(m.data+'T00:00');
- return{...m,id:m.grupo.slice(0,32)+i.toString(16).padStart(4,'0'),mes:m.mes+k,data:iso(dia(d.getFullYear(),d.getMonth()+k,d.getDate())),parc:i+'/999'}}
+ return{...m,pago:false,id:m.grupo.slice(0,32)+i.toString(16).padStart(4,'0'),mes:m.mes+k,data:iso(dia(d.getFullYear(),d.getMonth()+k,d.getDate())),parc:i+'/999'}}
 async function estender(){const l=await api('/rest/v1/lancamentos?select=*&total_parcelas=eq.999&order=parcela.desc'),vistos=new Set(),novos=[];
  for(const r of l){if(vistos.has(r.grupo_parcela))continue;vistos.add(r.grupo_parcela);if(r.excluido_em)continue;
   const m=doBanco(r);for(let i=r.parcela+1;m.mes+i-r.parcela<=ym(new Date())+11;i++)novos.push(paraBanco(mensal(m,i)))}
@@ -122,8 +122,18 @@ async function sync(){if(!sessao||sincronizando||!navigator.onLine)return status
   dados=todos.filter(r=>!ids.has(r.id)).map(doBanco).concat(pend);salvar()}
  catch(e){aviso='Não sincronizou: '+e.message}
  sincronizando=false;status();if(!sessao||tela!=='novo'&&document.activeElement.tagName!=='INPUT')desenhar()}
+const br=d=>d.slice(8)+'/'+d.slice(5,7),aPagar=x=>x.tipo==='saida'&&!(x.pag in CARDS);
+function alertas(){const h=iso(new Date()),lim=iso(new Date(Date.now()+7*864e5));
+ const l=vivos().filter(x=>aPagar(x)&&!x.pago&&x.data<=lim).map(x=>({d:x.data,n:x.desc,v:x.valor,id:x.id}));
+ const f={};vivos().filter(x=>x.pag in CARDS).forEach(x=>{const k=x.pag+'|'+x.mes;f[k]=(f[k]||0)+x.valor});
+ for(const k in f){const [c,m]=k.split('|'),[,venc,id]=CARDS[c],d=iso(dia(Math.floor(m/12),m%12,venc));
+  if(d<=lim&&!(base.pagas||[]).some(p=>p.cartao_id===id&&p.competencia===primeiro(+m)))l.push({d,n:'Fatura '+c,v:f[k]})}
+ return l.length?`<div class="box"><strong>A pagar em até 7 dias</strong>${l.sort((a,b)=>a.d.localeCompare(b.d)).map(a=>`<div class="row"><span>${esc(a.n)}<small class="${a.d<h?'r':''}">${a.d<h?'venceu':'vence'} ${br(a.d)}</small></span><span><b>${brl(a.v)}</b> ${a.id?`<button class="x" data-pg="${a.id}">Paguei</button>`:''}</span></div>`).join('')}</div>`:''}
+function grafico(){const l=[-2,-1,0,1,2,3].map(k=>{const m=mes+k,t=n=>soma(vivos().filter(x=>x.mes===m&&x.tipo===n));return{m,e:t('entrada'),s:t('saida')}}),max=Math.max(1,...l.map(x=>Math.max(x.e,x.s)));
+ const sai=l[2].s,ant=l[1].s,barra=(v,c)=>`<div style="height:8px;border-radius:4px;margin-top:3px;width:${v/max*100}%;background:var(--${c})"></div>`;
+ return `<h2>Mês a mês e previsão</h2><div class="box">${ant&&sai?`<p class="note">Saídas ${Math.abs(Math.round((sai/ant-1)*100))}% ${sai>=ant?'acima':'abaixo'} do mês anterior.</p>`:''}${l.map(x=>`<div style="padding:6px 0">${par(new Date(Math.floor(x.m/12),x.m%12,1).toLocaleDateString('pt-BR',{month:'short',year:'2-digit'})+(x.m>ym(new Date())?' (previsto)':''),brl(x.e-x.s),x.e<x.s?'r':'g')}${barra(x.e,'in')}${barra(x.s,'out')}</div>`).join('')}<p class="note">Verde: entradas. Vermelho: saídas. O valor é o que sobra.</p></div>`}
 const soma=l=>l.reduce((s,x)=>s+x.valor,0);
-const linha=x=>`<div class="row"><span>${esc(x.desc)}<small>${esc(x.cat)}${x.pag?', '+esc(x.pag):''}${x.parc?x.parc.endsWith('/999')?', repete todo mês':', parcela '+x.parc:''}</small></span><span><b class="${x.tipo==='entrada'?'g':x.tipo==='saida'?'r':'b'}">${x.tipo==='retirar'?'− ':''}${brl(x.valor)}</b> <button class="x" data-ed="${x.id}">Editar</button> <button class="x" data-del="${x.id}">Apagar</button>${x.parc.endsWith('/999')?` <button class="x" data-parar="${x.id}">Parar de repetir</button>`:''}</span></div>`;
+const linha=x=>`<div class="row"><span>${esc(x.desc)}<small>${esc(x.cat)}${x.pag?', '+esc(x.pag):''}${x.parc?x.parc.endsWith('/999')?', repete todo mês':', parcela '+x.parc:''}</small></span><span><b class="${x.tipo==='entrada'?'g':x.tipo==='saida'?'r':'b'}">${x.tipo==='retirar'?'− ':''}${brl(x.valor)}</b> ${aPagar(x)?`<small class="${x.pago?'g':x.data<iso(new Date())?'r':''}">${x.pago?'Paga':x.data<iso(new Date())?'Atrasada':'Pendente'}, ${br(x.data)}</small><button class="x" data-pg="${x.id}">${x.pago?'Desfazer':'Paguei'}</button> `:''}<button class="x" data-ed="${x.id}">Editar</button> <button class="x" data-del="${x.id}">Apagar</button>${x.parc.endsWith('/999')?` <button class="x" data-parar="${x.id}">Parar de repetir</button>`:''}</span></div>`;
 const caixa=(l,vazio)=>`<div class="box">${l.length?l.map(linha).join(''):'<p class="note">'+vazio+'</p>'}</div>`;
 const par=(n,v,c)=>`<div class="row"><span>${n}</span><b class="${c||''}">${v}</b></div>`;
 function orcamento(gasto){const cats=base.cats.filter(c=>c.tipo==='saida'&&c.ativo);
@@ -141,11 +151,12 @@ resumo(){const m=vivos().filter(x=>x.mes===mes),t=k=>soma(m.filter(x=>x.tipo===k
  const ent=t('entrada'),sai=t('saida'),gua=t('guardar')-t('retirar'),sobra=ent-sai,livre=sobra-gua;
  const base=Math.max(ent,sai+Math.max(gua,0),1),gastos=m.filter(x=>x.tipo==='saida');
  const porCat={};gastos.forEach(x=>porCat[x.cat]=(porCat[x.cat]||0)+x.valor);
- return `<div class="hero">Livre no mês<div class="big ${livre<0?'r':''}">${brl(livre)}</div>
+ return alertas()+`<div class="hero">Livre no mês<div class="big ${livre<0?'r':''}">${brl(livre)}</div>
  <div class="bar" role="img" aria-label="Divisão da entrada: saiu, guardado e livre"><i style="width:${sai/base*100}%;background:var(--out)"></i><i style="width:${Math.max(gua,0)/base*100}%;background:var(--save)"></i></div>
  ${par('Entrou',brl(ent),'g')}${par('Saiu',brl(sai),'r')}${par('Sobrou',brl(sobra))}${par('Guardado no mês',brl(gua),'b')}</div>
  <h2>Onde estamos gastando</h2><div class="box">${Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>par(esc(c),brl(v))+`<progress max="${sai}" value="${v}"></progress>`).join('')||'<p class="note">Nenhum gasto neste mês.</p>'}
  ${sai?['Fixo','Variável'].map(k=>par(k,brl(soma(gastos.filter(x=>x.fixo===k))))).join('')+['Essencial','Não essencial'].map(k=>par(k,brl(soma(gastos.filter(x=>x.ess===k))))).join(''):''}</div>
+ ${grafico()}
  ${orcamento(porCat)}
  <h2>Lançamentos</h2>${caixa(m,'Toque em Lançar para começar.')}
  `},
@@ -176,7 +187,7 @@ function preencher(){const x=edit,p=(id,v)=>{const e=$('#'+id);if(e&&v!==undefin
  $('#view h2').textContent='Editar lançamento';$('#view .seg').hidden=true;$('#ok').textContent='Salvar alterações';
  p('desc',x.desc);p('valor',brl(x.valor));p('data',x.data);p('cat',x.cat);p('pag',x.pag);p('fixo',x.fixo);p('ess',x.ess);p('oc',x.oc);
  if($('#parcelas'))$('#parcelas').hidden=true;if($('#rep'))$('#rep').hidden=true;
- if(x.grupo){const f=x.parc.endsWith('/999');$('#data').disabled=true;if($('#pag'))$('#pag').disabled=true;$('#valor').disabled=!f;
+ if(x.grupo){const f=x.parc.endsWith('/999');$('#data').disabled=!f;if($('#pag'))$('#pag').disabled=true;$('#valor').disabled=!f;
   $('#info').textContent=f?'A mudança vale para este mês e os seguintes.':'A mudança vale para todas as parcelas. Para mudar valor ou data, apague e lance de novo.'}}
 function lancar(){const v=id=>$('#'+id)?.value,erro=t=>$('#erro').textContent=t;
  const total=+v('valor').replace(/\D/g,''),n=v('pag') in CARDS?Number(v('n')||1):1,k=v('pag') in CARDS?Number(v('k')||1):1,data=v('data'),pag=v('pag');
@@ -191,7 +202,7 @@ function lancar(){const v=id=>$('#'+id)?.value,erro=t=>$('#erro').textContent=t;
  if(edit){const x=edit,com={desc:v('desc').trim(),cat:v('cat'),fixo:v('fixo'),ess:v('ess'),oc:v('oc'),p:1};
   const f=x.parc.endsWith('/999');
   dados=dados.map(y=>{if(x.grupo?y.grupo!==x.grupo||f&&parseInt(y.parc)<parseInt(x.parc):y.id!==x.id)return y;
-   if(x.grupo)return{...y,...com,valor:f?total:y.valor};
+   if(x.grupo){const a=new Date(y.data+'T00:00');return{...y,...com,valor:f?total:y.valor,data:f&&data!==x.data?iso(dia(a.getFullYear(),a.getMonth(),+data.slice(8))):y.data}}
    const mudou=data!==x.data||pag!==x.pag;return{...y,...com,valor:total,data,pag,mes:mudou?(card?fatura(pag,data):ym(new Date(data+'T00:00'))):y.mes}});
   edit=null;tela=card?'cartoes':'resumo';salvar();sync();desenhar();return}
  const fixa=$('#fixa')?.checked;
@@ -199,10 +210,11 @@ function lancar(){const v=id=>$('#'+id)?.value,erro=t=>$('#erro').textContent=t;
  const inicio=card?fatura(pag,data):ym(new Date(data+'T00:00')),cada=Math.floor(total/n);
  const grupo=n>1||fixa?crypto.randomUUID():null;
  if(fixa){for(let i=1;i<=12;i++)dados.push(mensal({id:'',p:1,grupo,tipo,desc:v('desc').trim(),cat:v('cat'),data,pag,fixo:v('fixo'),ess:v('ess'),oc:v('oc'),mes:inicio,valor:total,parc:'1/999'},i))}else
- for(let i=k;i<=n;i++)dados.push({id:crypto.randomUUID(),p:1,grupo,tipo,desc:v('desc').trim(),cat:v('cat'),data,pag,fixo:v('fixo'),ess:v('ess'),oc:v('oc'),mes:inicio+i-k,valor:cada+(i===1?total-cada*n:0),parc:n>1?i+'/'+n:''});
+ for(let i=k;i<=n;i++)dados.push({id:crypto.randomUUID(),p:1,grupo,tipo,pago:!card&&data<=iso(new Date()),desc:v('desc').trim(),cat:v('cat'),data,pag,fixo:v('fixo'),ess:v('ess'),oc:v('oc'),mes:inicio+i-k,valor:cada+(i===1?total-cada*n:0),parc:n>1?i+'/'+n:''});
  salvar();sync();mes=inicio;tela=card?'cartoes':'resumo';desenhar();scrollTo(0,0)}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='prev'||b.id==='next'){mes+=b.id==='next'?1:-1;desenhar()}
+ else if(d.pg){dados=dados.map(x=>x.id===d.pg?{...x,pago:!x.pago,p:1}:x);salvar();desenhar();sync()}
  else if(d.tela){edit=null;tela=d.tela;desenhar();scrollTo(0,0);sync()}
  else if(d.tipo){tipo=d.tipo;desenhar()}
  else if(b.id==='ok')lancar();
