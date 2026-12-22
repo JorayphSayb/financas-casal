@@ -126,6 +126,16 @@ const soma=l=>l.reduce((s,x)=>s+x.valor,0);
 const linha=x=>`<div class="row"><span>${esc(x.desc)}<small>${esc(x.cat)}${x.pag?', '+esc(x.pag):''}${x.parc?x.parc.endsWith('/999')?', repete todo mês':', parcela '+x.parc:''}</small></span><span><b class="${x.tipo==='entrada'?'g':x.tipo==='saida'?'r':'b'}">${x.tipo==='retirar'?'− ':''}${brl(x.valor)}</b> <button class="x" data-ed="${x.id}">Editar</button> <button class="x" data-del="${x.id}">Apagar</button>${x.parc.endsWith('/999')?` <button class="x" data-parar="${x.id}">Parar de repetir</button>`:''}</span></div>`;
 const caixa=(l,vazio)=>`<div class="box">${l.length?l.map(linha).join(''):'<p class="note">'+vazio+'</p>'}</div>`;
 const par=(n,v,c)=>`<div class="row"><span>${n}</span><b class="${c||''}">${v}</b></div>`;
+function orcamento(gasto){const cats=base.cats.filter(c=>c.tipo==='saida'&&c.ativo);
+ return `<h2>Orçamento do mês</h2><div class="box">${cats.filter(c=>c.meta_centavos).map(c=>{const g=gasto[c.nome]||0,p=Math.round(g/c.meta_centavos*100),cor=p>=90?'var(--out)':p>=70?'#d99413':'var(--in)';
+ return `<div style="padding:6px 0">${par(esc(c.nome),brl(g)+' de '+brl(c.meta_centavos))}<div class="bar" style="height:10px;margin:0"><i style="width:${Math.min(p,100)}%;background:${cor}"></i></div><small>${p}% usado, ${g>c.meta_centavos?'passou '+brl(g-c.meta_centavos):'restam '+brl(c.meta_centavos-g)}${p>=100?' (limite atingido)':p>=90?' (quase no limite)':p>=70?' (atenção)':''}</small></div>`}).join('')||'<p class="note">Nenhum limite definido.</p>'}
+ <label>Categoria<select id="ocat">${cats.map(c=>`<option value="${c.id}">${esc(c.nome)}</option>`).join('')}</select></label><label>Limite por mês (vazio remove)<input id="olim" class="din" inputmode="numeric" placeholder="R$ 0,00"></label><p class="r" id="oerro" role="alert"></p><button id="limite">Salvar limite</button></div>`}
+async function exportar(){const q=t=>{t=String(t??'');if(/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"'},br=d=>d.split('-').reverse().join('/');
+ const linhas=[['Data','Mês em que conta','Tipo','Descrição','Categoria ou objetivo','Valor','Pagamento','Parcela','Frequência','Importância','Ocasião'],
+ ...vivos().sort((a,b)=>a.data.localeCompare(b.data)).map(x=>[br(x.data),br(primeiro(x.mes)).slice(3),x.tipo,x.desc,x.cat,(x.valor/100).toFixed(2).replace('.',','),x.pag,x.parc.endsWith('/999')?'repete':x.parc,x.fixo,x.ess,x.oc])];
+ const nome='financas-'+iso(new Date())+'.csv',f=new File(['\ufeff'+linhas.map(l=>l.map(q).join(';')).join('\r\n')],nome,{type:'text/csv'});
+ if(/Android|iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare?.({files:[f]}))return navigator.share({files:[f]}).catch(()=>{});
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 const telas={
 resumo(){const m=vivos().filter(x=>x.mes===mes),t=k=>soma(m.filter(x=>x.tipo===k));
  const ent=t('entrada'),sai=t('saida'),gua=t('guardar')-t('retirar'),sobra=ent-sai,livre=sobra-gua;
@@ -136,6 +146,7 @@ resumo(){const m=vivos().filter(x=>x.mes===mes),t=k=>soma(m.filter(x=>x.tipo===k
  ${par('Entrou',brl(ent),'g')}${par('Saiu',brl(sai),'r')}${par('Sobrou',brl(sobra))}${par('Guardado no mês',brl(gua),'b')}</div>
  <h2>Onde estamos gastando</h2><div class="box">${Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>par(esc(c),brl(v))+`<progress max="${sai}" value="${v}"></progress>`).join('')||'<p class="note">Nenhum gasto neste mês.</p>'}
  ${sai?['Fixo','Variável'].map(k=>par(k,brl(soma(gastos.filter(x=>x.fixo===k))))).join('')+['Essencial','Não essencial'].map(k=>par(k,brl(soma(gastos.filter(x=>x.ess===k))))).join(''):''}</div>
+ ${orcamento(porCat)}
  <h2>Lançamentos</h2>${caixa(m,'Toque em Lançar para começar.')}
  `},
 novo(){const g=tipo==='guardar'||tipo==='retirar';
@@ -153,7 +164,7 @@ guardado(){const l=vivos().filter(x=>['guardar','retirar','rendimento'].includes
  return `<div class="pote"><div class="vidro"><i style="height:${p}%"></i></div><strong>${esc(o)}</strong><b>${brl(v)}</b><small>${m?Math.round(p)+'% de '+brl(m):'sem meta'}</small>${v===0&&c?`<button class="x" data-arq="${c.id}">Arquivar</button>`:''}</div>`}).join('')}</div>
  <h2>Novo objetivo</h2><div class="box"><label>Nome (casa própria, férias…)<input id="obj" maxlength="40"></label><label>Meta (opcional)<input id="meta" class="din" inputmode="numeric" placeholder="R$ 0,00"></label><p class="r" id="erro" role="alert"></p><button class="main" id="criar">Criar objetivo</button></div>
  <h2>Movimentos</h2>${caixa(l,'Nada guardado ainda.')}`},
-perfil(){return `<h2>Perfil</h2><div class="box"><strong>${esc(base.nome||'')}</strong></div><div class="box"><label>Nova senha (8 ou mais caracteres)<input id="nova" type="password" autocomplete="new-password"></label><p id="msg" class="note" role="status"></p><button id="trocar">Trocar senha</button></div><button id="sair">Sair da conta</button>`}};
+perfil(){return `<h2>Perfil</h2><div class="box"><strong>${esc(base.nome||'')}</strong></div><div class="box"><label>Nova senha (8 ou mais caracteres)<input id="nova" type="password" autocomplete="new-password"></label><p id="msg" class="note" role="status"></p><button id="trocar">Trocar senha</button></div><div class="box"><p class="note">Planilha com os lançamentos deste aparelho. Guarde em lugar seguro.</p><button id="exportar">Exportar cópia dos dados</button></div><button id="sair">Sair da conta</button>`}};
 const saldo=o=>vivos().filter(x=>x.cat===o&&['guardar','retirar','rendimento'].includes(x.tipo)).reduce((a,x)=>a+(x.tipo==='retirar'?-x.valor:x.valor),0);
 function desenhar(){status();$('#periodo').hidden=tela==='perfil';
  if(!sessao||!base){$('#nav').innerHTML='';$('#mes').textContent='';$('#view').innerHTML=sessao?'<p class="box">Carregando. Na primeira vez é preciso ter internet.</p><button id="tentar">Tentar de novo</button>':`<div class="box"><label>E-mail<input id="email" type="email" autocomplete="username"></label><label>Senha<input id="senha" type="password" autocomplete="current-password"></label><p class="r" id="erro" role="alert"></p><button class="main" id="entrar">Entrar</button></div>`;return}
@@ -200,6 +211,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(d.parar){if(!d.sure){d.sure=1;b.textContent='Confirmar: apaga este mês e os próximos';return}
   const x=dados.find(y=>y.id===d.parar);dados=dados.map(y=>y.grupo===x.grupo&&parseInt(y.parc)>=parseInt(x.parc)?{...y,ex:new Date().toISOString(),p:1}:y);salvar();desenhar();sync()}
  else if(b.id==='tentar')sync();
+ else if(b.id==='exportar')exportar();
+ else if(b.id==='limite'){const id=$('#ocat').value,v=+$('#olim').value.replace(/\D/g,'')||null;
+  try{await api('/rest/v1/categorias?id=eq.'+id,{method:'PATCH',body:JSON.stringify({meta_centavos:v})});document.activeElement.blur();await sync()}catch(x){$('#oerro').textContent='Precisa de internet para mudar limites.'}}
  else if(b.id==='criar'||d.arq){const nome=$('#obj').value.trim(),meta=+$('#meta').value.replace(/\D/g,'')||null,velho=base.cats.find(c=>c.tipo==='objetivo'&&c.nome.toLowerCase()===nome.toLowerCase());
   if(!d.arq&&!nome)return $('#erro').textContent='Dê um nome ao objetivo.';
   try{const id=d.arq||velho?.id;await api('/rest/v1/categorias'+(id?'?id=eq.'+id:''),{method:id?'PATCH':'POST',body:JSON.stringify(d.arq?{ativo:false}:id?{ativo:true,meta_centavos:meta}:{familia_id:base.familia,tipo:'objetivo',nome,meta_centavos:meta})});
