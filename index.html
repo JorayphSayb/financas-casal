@@ -44,6 +44,10 @@ progress{width:100%;accent-color:var(--out)}
 .pote{text-align:center}.vidro{height:120px;width:96px;margin:0 auto 6px;border:3px solid var(--ink);border-top-width:9px;border-radius:10px 10px 28px 28px;display:flex;align-items:flex-end;overflow:hidden;background:var(--card)}
 .vidro i{width:100%;background:var(--save);opacity:.75}.pote b{display:block;font-size:1.1rem}.pote small{display:block;color:var(--mut)}
 header{display:flex;justify-content:space-between;align-items:center}[hidden]{display:none!important}
+nav button{font-size:.78rem;padding:8px 0;min-width:0}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal small{color:var(--mut);font-weight:600}
+.cal button{padding:4px 0;min-height:48px;min-width:0}.cal button[aria-pressed=true]{border:2px solid var(--ink)}
+.cal i,.leg i{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 1px}
 </style>
 </head>
 <body>
@@ -164,7 +168,24 @@ async function cadastrar(cat){const $v=i=>$('#'+i).value.trim(),err=t=>$(cat?'#c
  if(!id)corpo.familia_id=base.familia;
  try{await sync();if(dados.some(x=>x.p))throw 1;await api('/rest/v1/'+(cat?'categorias':'cartoes')+(id?'?id=eq.'+id:''),{method:id?'PATCH':'POST',body:JSON.stringify(corpo)});document.activeElement.blur();await sync();alert('Salvo.')}
  catch(x){err('Não foi possível salvar. Verifique a internet e se tudo foi enviado.')}}
-const telas={
+let diaSel=null;
+const COR={entra:'var(--in)',sai:'var(--out)',pend:'#d99413',guarda:'var(--save)'};
+function eventos(){const ev={},add=(d,e)=>(ev[d]=ev[d]||[]).push(e),y=Math.floor(mes/12),m=mes%12,fat={};
+ for(const x of vivos().filter(x=>x.mes===mes)){
+  if(x.pag in CARDS)(fat[x.pag]=fat[x.pag]||[]).push(x);
+  else add(+x.data.slice(8),x.tipo==='saida'?{n:x.desc,v:x.valor,c:x.pago?'sai':'pend',s:x.pago?'Paga':x.data<iso(new Date())?'Atrasada':'A pagar',id:x.id}
+   :x.tipo==='entrada'?{n:x.desc,v:x.valor,c:'entra',s:x.data>iso(new Date())?'Prevista':'Entrada'}:{n:x.desc,v:x.valor,c:'guarda',s:x.tipo==='retirar'?'Retirada':'Guardado'})}
+ for(const [c,,] of Object.entries(CARDS)){const l=fat[c];if(!l)continue;const [,v,id]=CARDS[c],q=(base.pagas||[]).some(p=>p.cartao_id===id&&p.competencia===primeiro(mes));
+  add(dia(y,m,v).getDate(),{n:'Fatura '+c,v:soma(l),c:q?'sai':'pend',s:q?'Paga':iso(dia(y,m,v))<iso(new Date())?'Vencida':'A vencer'})}
+ return ev}
+const telas={agenda(){const ev=eventos(),y=Math.floor(mes/12),m=mes%12,n=new Date(y,m+1,0).getDate(),ini=new Date(y,m,1).getDay();
+ const sel=diaSel&&diaSel<=n?diaSel:mes===ym(new Date())?new Date().getDate():+Object.keys(ev)[0]||1;
+ let g=['D','S','T','Q','Q','S','S'].map(d=>`<small>${d}</small>`).join('')+'<span></span>'.repeat(ini);
+ for(let d=1;d<=n;d++){const cores=[...new Set((ev[d]||[]).map(e=>e.c))];
+  g+=`<button data-dia="${d}" aria-pressed="${d===sel}" aria-label="Dia ${d}, ${(ev[d]||[]).length} itens">${d}<br>${cores.map(c=>`<i style="background:${COR[c]}"></i>`).join('')||'&nbsp;'}</button>`}
+ return `<div class="box"><div class="cal">${g}</div><p class="note leg">${[['entra','Entrada'],['pend','A pagar'],['sai','Pago'],['guarda','Guardado']].map(([c,t])=>`<i style="background:${COR[c]}"></i> ${t} `).join('')}</p></div>
+ <h2>Dia ${sel}</h2><div class="box">${(ev[sel]||[]).map(e=>`<div class="row"><span>${esc(e.n)}<small>${e.s}</small></span><span><b style="color:${COR[e.c]}">${brl(e.v)}</b> ${e.id?`<button class="x" data-pg="${e.id}">${e.c==='sai'?'Desfazer':'Paguei'}</button>`:''}</span></div>`).join('')||'<p class="note">Nada neste dia.</p>'}</div>`},
+
 resumo(){const m=vivos().filter(x=>x.mes===mes),t=k=>soma(m.filter(x=>x.tipo===k));
  const ent=t('entrada'),sai=t('saida'),gua=t('guardar')-t('retirar'),sobra=ent-sai,livre=sobra-gua;
  const base=Math.max(ent,sai+Math.max(gua,0),1),gastos=m.filter(x=>x.tipo==='saida');
@@ -201,7 +222,7 @@ function desenhar(){status();$('#periodo').hidden=tela==='perfil';
 const n=new Date(Math.floor(mes/12),mes%12,1);
  $('#mes').textContent=n.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
  $('#view').innerHTML=telas[tela]();if(tela==='novo'&&edit)preencher();
- $('#nav').innerHTML=[['resumo','Resumo'],['novo','Lançar'],['cartoes','Cartões'],['guardado','Guardado'],['perfil','Perfil']].map(([k,t])=>`<button data-tela="${k}" ${k===tela?'aria-current="page"':''}>${t}</button>`).join('')}
+ $('#nav').innerHTML=[['resumo','Resumo'],['novo','Lançar'],['cartoes','Cartões'],['guardado','Guardado'],['agenda','Agenda'],['perfil','Perfil']].map(([k,t])=>`<button data-tela="${k}" ${k===tela?'aria-current="page"':''}>${t}</button>`).join('')}
 function preencher(){const x=edit,p=(id,v)=>{const e=$('#'+id);if(e&&v!==undefined)e.value=v};
  $('#view h2').textContent='Editar lançamento';$('#view .seg').hidden=true;$('#ok').textContent='Salvar alterações';
  p('desc',x.desc);p('valor',brl(x.valor));p('data',x.data);p('cat',x.cat);p('pag',x.pag);p('fixo',x.fixo);p('ess',x.ess);p('oc',x.oc);
@@ -233,9 +254,10 @@ function lancar(){
  for(let i=k;i<=n;i++)dados.push({id:crypto.randomUUID(),p:1,grupo,...ids(),tipo,pago:!card&&data<=iso(new Date()),desc:v('desc').trim(),cat:v('cat'),data,pag,fixo:v('fixo'),ess:v('ess'),oc:v('oc'),mes:inicio+i-k,valor:cada+(i===1?total-cada*n:0),parc:n>1?i+'/'+n:''});
  salvar();sync();mes=inicio;tela=card?'cartoes':'resumo';desenhar();scrollTo(0,0)}
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
- if(b.id==='prev'||b.id==='next'){mes+=b.id==='next'?1:-1;desenhar()}
+ if(b.id==='prev'||b.id==='next'){diaSel=null;mes+=b.id==='next'?1:-1;desenhar()}
  else if(d.pg){dados=dados.map(x=>x.id===d.pg?{...x,pago:!x.pago,p:1}:x);salvar();desenhar();sync()}
  else if(d.tela){edit=null;tela=d.tela;desenhar();scrollTo(0,0);sync()}
+ else if(d.dia){diaSel=+d.dia;desenhar()}
  else if(d.tipo){tipo=d.tipo;desenhar()}
  else if(b.id==='ok')lancar();
  else if(d.ed){edit=dados.find(x=>x.id===d.ed);tipo=edit.tipo;tela='novo';desenhar();scrollTo(0,0)}
