@@ -6,7 +6,7 @@
 <title>Finanças do casal</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
-<meta name="theme-color" content="#16303a">
+<meta name="theme-color" content="#ececee">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#eef2f3;--card:#fff;--ink:#16303a;--mut:#5c7078;--line:#d5dfe2;--in:#1d7a55;--out:#c2453c;--save:#2463a8;--free:#c9d6da;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px)}
@@ -48,6 +48,23 @@ nav button{font-size:.78rem;padding:8px 0;min-width:0}
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.cal small{color:var(--mut);font-weight:600}
 .cal button{padding:4px 0;min-height:48px;min-width:0}.cal button[aria-pressed=true]{border:2px solid var(--ink)}
 .cal i,.leg i{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 1px}
+/* estilo novo */
+:root{--bg:#ececee;--card:#fff;--ink:#17171a;--mut:#66666e;--line:#e3e3e7;--in:#167a16;--save:#3b66e0;--free:#dcdce1}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101013;--card:#1c1c21;--ink:#f1f1f3;--mut:#a5a5ae;--line:#303037;--in:#5ccc5c;--save:#86a8ff;--free:#34343b}}
+.box{border:0;border-radius:20px;padding:14px 16px}button,input,select{border-radius:14px}
+.hero{background:#1c1c21;border:1px solid #34343b;border-radius:26px;padding:20px}
+.acoes{display:flex;justify-content:space-around;margin-top:16px}.acoes button{background:none;border:0;padding:0;color:#d6d6dc;font-size:.75rem}
+.acoes span{display:flex;width:50px;height:50px;margin:0 auto 4px;border-radius:50%;background:#f1f1f3;color:#17171a;align-items:center;justify-content:center}
+progress{appearance:none;height:6px;border:0;border-radius:3px;overflow:hidden;background:var(--free);display:block}
+progress::-webkit-progress-bar{background:var(--free)}progress::-webkit-progress-value{background:#f57c14}progress::-moz-progress-bar{background:#f57c14}
+.main{border-radius:30px;min-height:54px}.seg{background:var(--card);border-radius:28px;padding:4px}.seg button{border:0;border-radius:24px}
+#valor{font-size:2rem;font-weight:800;text-align:center}
+nav{left:50%;right:auto;transform:translateX(-50%);width:min(440px,calc(100% - 20px));bottom:calc(10px + env(safe-area-inset-bottom,0px));background:#101013;border:1px solid #34343b;border-radius:36px;padding:7px;justify-content:space-between}
+nav button{flex:none;width:46px;height:46px;padding:0;border-radius:50%;color:#b9b9c0;background:none;display:flex;align-items:center;justify-content:center}
+nav button[aria-current=page]{background:#fff;color:#17171a}
+.colunas{display:flex;gap:14px;align-items:flex-end;overflow-x:auto;padding:8px 4px;margin:6px 0 14px}
+.colunas div{flex:1;min-width:54px;text-align:center;font-size:.72rem}.colunas i{display:block;width:44px;margin:0 auto 6px;border-radius:14px}
+.trilho{height:6px;border-radius:3px;background:var(--free);margin:8px 0}.trilho i{display:block;height:6px;border-radius:3px}
 </style>
 </head>
 <body>
@@ -178,6 +195,11 @@ function eventos(){const ev={},add=(d,e)=>(ev[d]=ev[d]||[]).push(e),y=Math.floor
  for(const [c,,] of Object.entries(CARDS)){const l=fat[c];if(!l)continue;const [,v,id]=CARDS[c],q=(base.pagas||[]).some(p=>p.cartao_id===id&&p.competencia===primeiro(mes));
   add(dia(y,m,v).getDate(),{n:'Fatura '+c,v:soma(l),c:q?'sai':'pend',s:q?'Paga':iso(dia(y,m,v))<iso(new Date())?'Vencida':'A vencer'})}
  return ev}
+const IC={resumo:'M4 11l8-7 8 7v9H4z',novo:'M12 5v14M5 12h14',cartoes:'M3 6h18v12H3zM3 10h18',guardado:'M7 4h10M8 4v3c-2 1-3 3-3 5v8h14v-8c0-2-1-4-3-5V4',agenda:'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',perfil:'M12 4a4 4 0 100 8 4 4 0 000-8M5 20c1-4 4-6 7-6s6 2 7 6'};
+const ico=k=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${IC[k]}"/></svg>`;
+const TIT={resumo:'Finanças do casal',novo:'Lançar',cartoes:'Cartões',guardado:'Guardado',agenda:'Agenda',perfil:'Perfil'};
+const acoes=()=>`<div class="acoes">${[['novo','saida','novo','Lançar'],['novo','guardar','guardado','Guardar'],['cartoes','','cartoes','Cartões'],['agenda','','agenda','Agenda']].map(([t,n,i,r])=>`<button data-tela="${t}" data-novo="${n}"><span>${ico(i)}</span>${r}</button>`).join('')}</div>`;
+const CORES=['#f57c14','#1a8f1a','#4a72f0','#8a5cd6','#d99413','#85858e'];
 const telas={agenda(){const ev=eventos(),y=Math.floor(mes/12),m=mes%12,n=new Date(y,m+1,0).getDate(),ini=new Date(y,m,1).getDay();
  const sel=diaSel&&diaSel<=n?diaSel:mes===ym(new Date())?new Date().getDate():+Object.keys(ev)[0]||1;
  let g=['D','S','T','Q','Q','S','S'].map(d=>`<small>${d}</small>`).join('')+'<span></span>'.repeat(ini);
@@ -192,7 +214,7 @@ resumo(){const m=vivos().filter(x=>x.mes===mes),t=k=>soma(m.filter(x=>x.tipo===k
  const porCat={};gastos.forEach(x=>porCat[x.cat]=(porCat[x.cat]||0)+x.valor);
  return alertas()+`<div class="hero">Livre no mês<div class="big ${livre<0?'r':''}">${brl(livre)}</div>
  <div class="bar" role="img" aria-label="Divisão da entrada: saiu, guardado e livre"><i style="width:${sai/base*100}%;background:var(--out)"></i><i style="width:${Math.max(gua,0)/base*100}%;background:var(--save)"></i></div>
- ${par('Entrou',brl(ent),'g')}${par('Saiu',brl(sai),'r')}${par('Sobrou',brl(sobra))}${par('Guardado no mês',brl(gua),'b')}</div>
+ ${par('Entrou',brl(ent),'g')}${par('Saiu',brl(sai),'r')}${par('Sobrou',brl(sobra))}${par('Guardado no mês',brl(gua),'b')}${acoes()}</div>
  <h2>Onde estamos gastando</h2><div class="box">${Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([c,v])=>par(esc(c),brl(v))+`<progress max="${sai}" value="${v}"></progress>`).join('')||'<p class="note">Nenhum gasto neste mês.</p>'}
  ${sai?['Fixo','Variável'].map(k=>par(k,brl(soma(gastos.filter(x=>x.fixo===k))))).join('')+['Essencial','Não essencial'].map(k=>par(k,brl(soma(gastos.filter(x=>x.ess===k))))).join(''):''}</div>
  ${grafico()}
@@ -210,8 +232,9 @@ cartoes(){return `<h2>Faturas do mês</h2><p class="note">O mês é o do vencime
  return `<div class="box"><div class="row"><span><strong>${c}</strong><small>${f===null?'Fecha 7 dias antes':'Fecha dia '+f}, vence dia ${v}</small></span><b>${brl(soma(l))}</b></div>${(()=>{const id=CARDS[c][2],q=(base.pagas||[]).find(p=>p.cartao_id===id&&p.competencia===primeiro(mes));return q?`<p class="g">Fatura paga em ${q.pago_em.split('-').reverse().join('/')} <button class="x" data-desfazer="${id}">Desfazer</button></p>`:l.length?`<button data-pagar="${id}">Marcar fatura como paga</button>`:''})()}${l.map(linha).join('')}</div>`}).join('')},
 guardado(){const l=vivos().filter(x=>['guardar','retirar','rendimento'].includes(x.tipo));
  const nomes=[...new Set([...CAT.guardado,...l.map(x=>x.cat).filter(o=>saldo(o))])];
- return `<div class="hero">Total guardado<div class="big">${brl(nomes.reduce((a,o)=>a+saldo(o),0))}</div></div><div class="potes">${nomes.map(o=>{const c=base.cats.find(c=>c.tipo==='objetivo'&&c.nome===o),v=saldo(o),m=c?.meta_centavos,p=m?Math.max(0,Math.min(100,v/m*100)):v>0?100:0;
- return `<div class="pote"><div class="vidro"><i style="height:${p}%"></i></div><strong>${esc(o)}</strong><b>${brl(v)}</b><small>${m?Math.round(p)+'% de '+brl(m):'sem meta'}</small>${v===0&&c?`<button class="x" data-arq="${c.id}">Arquivar</button>`:''}</div>`}).join('')}</div>
+ return `<div class="hero">Total guardado<div class="big">${brl(nomes.reduce((a,o)=>a+saldo(o),0))}</div></div>${(()=>{const t=nomes.reduce((a,o)=>a+saldo(o),0),h=v=>Math.round(12+Math.max(0,v)/Math.max(t,1)*120);
+ return `<div class="colunas" role="img" aria-label="Valor guardado por objetivo">${[['Total',t,'var(--ink)'],...nomes.map((o,i)=>[o,saldo(o),CORES[i%6]])].map(([n,v,c])=>`<div><i style="height:${h(v)}px;background:${c}"></i>${esc(n)}</div>`).join('')}</div>`})()}${nomes.map((o,i)=>{const c=base.cats.find(c=>c.tipo==='objetivo'&&c.nome===o),v=saldo(o),m=c?.meta_centavos,p=m?Math.max(0,Math.min(100,v/m*100)):0;
+ return `<div class="box">${par('<strong>'+esc(o)+'</strong>',m?Math.round(p)+'%':'sem meta')}<div class="trilho"><i style="width:${p}%;background:${CORES[i%6]}"></i></div>${par(brl(v),m?'de '+brl(m):'')}${v===0&&c?`<button class="x" data-arq="${c.id}">Arquivar</button>`:''}</div>`}).join('')}
  ${reserva()}
  <h2>Novo objetivo</h2><div class="box"><label>Nome (casa própria, férias…)<input id="obj" maxlength="40"></label><label>Meta (opcional)<input id="meta" class="din" inputmode="numeric" placeholder="R$ 0,00"></label><p class="r" id="erro" role="alert"></p><button class="main" id="criar">Criar objetivo</button></div>
  <h2>Movimentos</h2>${caixa(l,'Nada guardado ainda.')}`},
@@ -222,7 +245,7 @@ function desenhar(){status();$('#periodo').hidden=tela==='perfil';
 const n=new Date(Math.floor(mes/12),mes%12,1);
  $('#mes').textContent=n.toLocaleDateString('pt-BR',{month:'long',year:'numeric'});
  $('#view').innerHTML=telas[tela]();if(tela==='novo'&&edit)preencher();
- $('#nav').innerHTML=[['resumo','Resumo'],['novo','Lançar'],['cartoes','Cartões'],['guardado','Guardado'],['agenda','Agenda'],['perfil','Perfil']].map(([k,t])=>`<button data-tela="${k}" ${k===tela?'aria-current="page"':''}>${t}</button>`).join('')}
+ $('header h1').textContent=TIT[tela];$('#nav').innerHTML=[['resumo','Resumo'],['novo','Lançar'],['cartoes','Cartões'],['guardado','Guardado'],['agenda','Agenda'],['perfil','Perfil']].map(([k,t])=>`<button data-tela="${k}" aria-label="${t}" title="${t}" ${k===tela?'aria-current="page"':''}>${ico(k)}</button>`).join('')}
 function preencher(){const x=edit,p=(id,v)=>{const e=$('#'+id);if(e&&v!==undefined)e.value=v};
  $('#view h2').textContent='Editar lançamento';$('#view .seg').hidden=true;$('#ok').textContent='Salvar alterações';
  p('desc',x.desc);p('valor',brl(x.valor));p('data',x.data);p('cat',x.cat);p('pag',x.pag);p('fixo',x.fixo);p('ess',x.ess);p('oc',x.oc);
@@ -256,7 +279,7 @@ function lancar(){
 document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(b.id==='prev'||b.id==='next'){diaSel=null;mes+=b.id==='next'?1:-1;desenhar()}
  else if(d.pg){dados=dados.map(x=>x.id===d.pg?{...x,pago:!x.pago,p:1}:x);salvar();desenhar();sync()}
- else if(d.tela){edit=null;tela=d.tela;desenhar();scrollTo(0,0);sync()}
+ else if(d.tela){if(d.novo)tipo=d.novo;edit=null;tela=d.tela;desenhar();scrollTo(0,0);sync()}
  else if(d.dia){diaSel=+d.dia;desenhar()}
  else if(d.tipo){tipo=d.tipo;desenhar()}
  else if(b.id==='ok')lancar();
